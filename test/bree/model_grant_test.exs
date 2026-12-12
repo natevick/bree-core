@@ -258,6 +258,14 @@ defmodule Bree.ModelGrantTest do
       assert {:error, :forbidden} = resolve(a, "acme-web")
     end
 
+    test "a repository matches by its whole path only" do
+      assert Bree.Secrets.Grant.allows_model?(@grant, "acme/api")
+
+      for path <- ["acme/api-internal", "acme/ap", "evil/acme/api", "acme/api/web", "", nil] do
+        refute Bree.Secrets.Grant.allows_model?(@grant, path), inspect(path)
+      end
+    end
+
     test "a front agent doesn't, whatever the grant says", %{acme: a} do
       grant!(a)
       assert {:error, :forbidden} = resolve(a, "acme-front")
