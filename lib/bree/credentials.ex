@@ -2,8 +2,10 @@ defmodule Bree.Credentials do
   @moduledoc """
   Resolves a credential for an actor's outbound request, for bree-egress
   (ADR 0006, 0012, 0025). The URI names the organization; the actor must be a
-  live agent of that organization, allowed that secret: a model credential, or
-  a secret whose grant gives it to agents working where this one does. Every
+  live agent of that organization, allowed that secret: its harness's model
+  credential, a model credential granted to the repository its task works in
+  (ADR 0030), or a secret whose grant gives it to agents working where this one
+  does. Every
   answer is audited against the person the agent acts for.
   """
   require Logger
@@ -56,15 +58,20 @@ defmodule Bree.Credentials do
 
       secret ->
         if Secrets.model?(secret) do
-          Bree.Models.harness(name) == agent.harness
+          Bree.Models.harness(name) == agent.harness or
+            Bree.Secrets.Grant.allows_model?(secret.grant, repository_path(agent))
         else
-          repo = Bree.Agents.Provisioner.repository(agent)
-          Bree.Secrets.Grant.allows_agent?(secret.grant, repo && repo.path)
+          Bree.Secrets.Grant.allows_agent?(secret.grant, repository_path(agent))
         end
     end
   end
 
   defp allowed?(_agent, _org_id, _name), do: false
+
+  defp repository_path(agent) do
+    repo = Bree.Agents.Provisioner.repository(agent)
+    repo && repo.path
+  end
 
   defp reveal(org_id, name) do
     case Secrets.reveal(org_id, name) do

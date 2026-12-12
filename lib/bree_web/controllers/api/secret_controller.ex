@@ -1,7 +1,8 @@
 defmodule BreeWeb.Api.SecretController do
   @moduledoc """
   The organization's secrets and what may use them (ADR 0025), model
-  credentials included: `anthropic` and `openai` are those providers'. Values
+  credentials included: `anthropic` and `openai` are those providers', and
+  their grant only names repositories whose task agents may use them (ADR 0030). Values
   go in; they never come back out.
   """
   use BreeWeb, :controller
@@ -102,7 +103,7 @@ defmodule BreeWeb.Api.SecretController do
         conn,
         422,
         "invalid",
-        "#{name} is a model credential: its agents use it, and its grant can't change"
+        "#{name} is a model credential: its host and header are fixed, and its grant only names repositories"
       )
 
   defp error(conn, :unrecognized_credential, name),

@@ -157,7 +157,7 @@ defmodule BreeWeb.OnboardingFlowTest do
       |> api(token, "acme")
       |> put("/api/v0/secrets/anthropic", %{grant: %{mount: true}})
 
-    assert json_response(model_grant, 422)["message"] =~ "grant can't change"
+    assert json_response(model_grant, 422)["message"] =~ "grant only names repositories"
 
     org = build_conn() |> api(token, "acme") |> get("/api/v0/org") |> json_response(200)
     assert org["runtime"]["status"] == "provisioning"

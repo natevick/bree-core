@@ -3,9 +3,11 @@ defmodule Bree.Models do
   How an organization pays for models (ADR 0012): a secret named after each
   provider, set with `bree secrets set`, whose kind says what it is. From that kind come the agent's egress rule (which
   header the gateway fills) and the runner's `model_credential` (which variable
-  the harness expects, as a placeholder).
+  the harness expects, as a placeholder). An owner can also grant a credential
+  to the task agents of named repositories, whatever their harness (ADR 0030).
   """
   alias Bree.{Scope, Secrets}
+  alias Bree.Secrets.Grant
 
   @providers %{
     "anthropic" => %{host: "api.anthropic.com", harness: "claude-code"},
@@ -59,7 +61,7 @@ defmodule Bree.Models do
   error that says how to fix it.
   """
   def access(org_id, harness) do
-    {provider, %{host: host}} = Enum.find(@providers, fn {_, p} -> p.harness == harness end)
+    provider = provider_for(harness)
 
     case Secrets.get(org_id, provider) do
       nil ->
@@ -71,25 +73,32 @@ defmodule Bree.Models do
          }}
 
       %{kind: kind} ->
-        %{header: header, prefix: prefix} = Map.fetch!(@kinds, kind)
-
-        rule = %{
-          https: %{
-            hostnames: [host],
-            effects: %{
-              replace_headers: [
-                %{
-                  header: header,
-                  prefix: prefix,
-                  credential_uri: credential_uri(org_id, provider)
-                }
-              ]
-            }
-          }
-        }
-
-        {:ok, kind, rule}
+        {:ok, kind, rule(org_id, provider, kind)}
     end
+  end
+
+  def granted_rules(org_id, harness, repo) do
+    for {provider, _} <- @providers,
+        provider != provider_for(harness),
+        %{kind: kind, grant: grant} <- [Secrets.get(org_id, provider)],
+        Grant.allows_model?(grant, repo),
+        do: rule(org_id, provider, kind)
+  end
+
+  defp rule(org_id, provider, kind) do
+    %{host: host} = Map.fetch!(@providers, provider)
+    %{header: header, prefix: prefix} = Map.fetch!(@kinds, kind)
+
+    %{
+      https: %{
+        hostnames: [host],
+        effects: %{
+          replace_headers: [
+            %{header: header, prefix: prefix, credential_uri: credential_uri(org_id, provider)}
+          ]
+        }
+      }
+    }
   end
 
   @doc "The URI bree-egress resolves for the organization's secret `name`."

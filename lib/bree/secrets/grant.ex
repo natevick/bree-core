@@ -14,12 +14,17 @@ defmodule Bree.Secrets.Grant do
       only secrets without this limit.
     * `refs`: which builds may use it: `trusted` (default-branch builds no
       task started) or `any`. A mounted secret goes only to trusted builds.
+
+  A model credential's grant has `repositories` alone, never empty: the
+  repositories whose task agents may use it whatever their harness (ADR 0030).
   """
 
   @host ~r/^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
   @registry ~r/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(:[0-9]{1,5})?$/
   @header ~r/^[A-Za-z0-9-]{1,64}$/
   @reserved_headers ~w(host content-length transfer-encoding connection upgrade te trailer proxy-authorization)
+
+  @model_repositories "a model credential's grant names at least one repository; there is no all-repositories form"
 
   @type t :: map
 
@@ -48,6 +53,24 @@ defmodule Bree.Secrets.Grant do
   end
 
   def normalize(_), do: {:error, "a grant is an object"}
+
+  def normalize_model(nil), do: {:ok, nil}
+
+  def normalize_model(grant) when is_map(grant) do
+    with true <- Map.keys(grant) -- ["repositories"] == [] || {:error, :model_grant},
+         {:ok, repos} <- strings(grant["repositories"], "repositories", &repository?/1),
+         true <- repos != [] || {:error, @model_repositories} do
+      {:ok, %{"repositories" => repos}}
+    end
+  end
+
+  def normalize_model(_), do: {:error, :model_grant}
+
+  def model_repositories(%{"repositories" => repos}) when is_list(repos), do: repos
+  def model_repositories(_), do: []
+
+  def allows_model?(grant, repo) when is_binary(repo), do: repo in model_repositories(grant)
+  def allows_model?(_grant, _repo), do: false
 
   @doc "Whether the grant lets a build of `repo` (its path), trusted or not, use it for `use`."
   def allows?(nil, _use, _repo, _trusted), do: false

@@ -71,25 +71,55 @@ defmodule Bree.Secrets do
   Sets one of the organization's secrets, for an owner: its value, its grant,
   or both (ADR 0025). A new secret needs a value. A model provider's name
   (`anthropic`, `openai`) is that provider's credential: its kind comes from
-  its shape, and its use is fixed, by the agents of that harness.
+  its shape, and its host and header are fixed. Its agents use it, and its grant
+  can only add the task agents of named repositories (ADR 0030).
   """
   def set(scope, name, value, grant, opts \\ [])
 
   def set(%Scope{principal: %{role: "owner"}} = scope, name, value, grant, opts) do
     if name in Bree.Models.providers(),
-      do: set_model(scope, name, value, opts),
+      do: set_model(scope, name, value, grant, opts),
       else: set_own(scope, name, value, grant, opts)
   end
 
   def set(_scope, _name, _value, _grant, _opts), do: {:error, :not_an_owner}
 
-  defp set_model(scope, name, value, opts) do
-    cond do
-      opts[:grant] -> {:error, :model_grant}
-      is_binary(value) -> Bree.Models.set(scope, name, value)
-      true -> {:error, :no_value}
+  defp set_model(%Scope{org: org, principal: principal} = scope, name, value, grant, opts) do
+    with {:ok, grant} <- model_grant(opts[:grant], grant),
+         :ok <- grant_repositories(org.id, grant),
+         {:ok, {saved, before}} <-
+           Repo.transact(fn ->
+             existing = get(org.id, name)
+
+             with {:ok, secret} <- model_value(scope, name, value, existing, grant),
+                  {:ok, saved} <- put_grant(secret, grant, principal) do
+               {:ok, {saved, existing && existing.grant}}
+             end
+           end) do
+      if Grant.model_repositories(before) != [] or Grant.model_repositories(saved.grant) != [],
+        do: refresh_agents(org.id)
+
+      {:ok, saved}
     end
   end
+
+  defp model_grant(true, grant) do
+    case Grant.normalize_model(grant) do
+      {:ok, g} -> {:ok, g}
+      {:error, :model_grant} -> {:error, :model_grant}
+      {:error, message} -> {:error, {:invalid_grant, message}}
+    end
+  end
+
+  defp model_grant(_, _), do: {:ok, :keep}
+
+  defp model_value(scope, name, value, _existing, _grant) when is_binary(value),
+    do: Bree.Models.set(scope, name, value)
+
+  defp model_value(_scope, _name, nil, %Secret{} = existing, grant) when grant != :keep,
+    do: {:ok, existing}
+
+  defp model_value(_scope, _name, _value, _existing, _grant), do: {:error, :no_value}
 
   defp set_own(%Scope{org: org, principal: principal} = scope, name, value, grant, opts) do
     with :ok <- own_name(org.id, name),
@@ -129,7 +159,7 @@ defmodule Bree.Secrets do
     case get(org.id, name) do
       %Secret{} = secret ->
         with {:ok, deleted} <- delete(scope, name) do
-          if Grant.agent_hosts(secret.grant) != [], do: refresh_agents(org.id)
+          if reaches_agents?(secret), do: refresh_agents(org.id)
           {:ok, deleted}
         end
 
@@ -188,6 +218,10 @@ defmodule Bree.Secrets do
         :ok
     end
   end
+
+  defp reaches_agents?(%Secret{grant: grant} = secret),
+    do:
+      Grant.agent_hosts(grant) != [] or (model?(secret) and Grant.model_repositories(grant) != [])
 
   defp retry_builds(org_id) do
     if Application.get_env(:bree, :retry_builds_on_secrets, true),

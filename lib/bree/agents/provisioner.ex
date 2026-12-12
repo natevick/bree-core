@@ -28,13 +28,16 @@ defmodule Bree.Agents.Provisioner do
 
   @doc """
   The agent's egress rules: the model API, the tool gateway, the git gateway
-  for task agents, and the hosts of secrets granted to agents (ADR 0025).
+  for task agents, the model APIs of credentials granted to the repository's
+  task agents (ADR 0030), and the hosts of secrets granted to agents (ADR 0025).
   """
   def rules(%Agent{} = agent, repo) do
     with {:ok, kind, model_rule} <- Bree.Models.access(agent.org_id, agent.harness) do
       {:ok, kind,
        [model_rule, tool_gateway_rule()] ++
-         if(repo, do: [git_gateway_rule()], else: []) ++ secret_rules(agent, repo)}
+         if(repo, do: [git_gateway_rule()], else: []) ++
+         Bree.Models.granted_rules(agent.org_id, agent.harness, repo && repo.path) ++
+         secret_rules(agent, repo)}
     end
   end
 
