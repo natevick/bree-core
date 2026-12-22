@@ -31,7 +31,7 @@ defmodule Bree.Tools.Tasks.MessageTask do
       keywords: ["steer", "continue", "follow up", "tell the task", "redirect"],
       always_load: true,
       cli: ["bree tasks say <id>"],
-      api: ["POST /api/v0/tasks/:id/messages"]
+      api: ["POST /api/v0/tasks/:id/messages", "GET /api/v0/tasks/:id/messages/:message_id"]
     }
 
   @impl true

@@ -211,6 +211,7 @@ defmodule Bree.Catalog.Capabilities do
         "POST /api/v0/conversations",
         "GET /api/v0/conversations/:id",
         "POST /api/v0/conversations/:id/messages",
+        "GET /api/v0/conversations/:id/messages/:message_id",
         "GET /api/v0/conversations/:id/events"
       ]
     },

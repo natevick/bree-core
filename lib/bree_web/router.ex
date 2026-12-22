@@ -106,6 +106,7 @@ defmodule BreeWeb.Router do
     post "/conversations", ConversationController, :create
     get "/conversations/:id", ConversationController, :show
     post "/conversations/:id/messages", ConversationController, :message
+    get "/conversations/:id/messages/:message_id", ConversationController, :show_message
     get "/conversations/:id/events", ConversationController, :events
 
     get "/task-settings", TaskSettingsController, :show
@@ -114,6 +115,7 @@ defmodule BreeWeb.Router do
     post "/tasks", TaskController, :create
     get "/tasks/:id", TaskController, :show
     post "/tasks/:id/messages", TaskController, :message
+    get "/tasks/:id/messages/:message_id", TaskController, :show_message
     post "/tasks/:id/stop", TaskController, :stop
     post "/tasks/:id/cancel", TaskController, :cancel
     get "/tasks/:id/events", TaskController, :events

@@ -302,6 +302,34 @@ defmodule BreeWeb.ApiTest do
              conn |> api(eve_auth) |> get("/api/v0/conversations") |> json_response(200)
   end
 
+  test "a message says whether it reached the agent, to its organization only", %{
+    conn: conn,
+    auth: auth,
+    eve_auth: eve_auth
+  } do
+    stub(Bree.RunnerMock, :send_acp, fn _, _ -> {:ok, %{}} end)
+    stub(Bree.RunnerMock, :stream_log, fn _, _, _, _ -> Process.sleep(20) && :ok end)
+    c = conn |> api(auth) |> post("/api/v0/conversations", %{}) |> json_response(201)
+    path = "/api/v0/conversations/#{c["id"]}/messages"
+
+    %{"message" => %{"id" => id}} =
+      conn |> api(auth) |> post(path, %{body: "hello"}) |> json_response(202)
+
+    org = Bree.Repo.system(fn -> Bree.Repo.get_by!(Bree.Accounts.Organization, slug: "acme") end)
+
+    Bree.Repo.with_org(org.id, fn ->
+      Bree.Agents.get_message(c["front_agent"]["id"], id)
+      |> Bree.Agents.update_message!(status: "failed", error: "no room")
+    end)
+
+    assert %{"message" => %{"id" => ^id, "status" => "failed", "error" => "no room"}} =
+             conn |> api(auth) |> get("#{path}/#{id}") |> json_response(200)
+
+    assert conn |> api(eve_auth) |> get("#{path}/#{id}") |> json_response(404)
+    assert conn |> api(auth) |> get("#{path}/#{Ecto.UUID.generate()}") |> json_response(404)
+    assert conn |> api(auth) |> get("#{path}/nope") |> json_response(404)
+  end
+
   test "an empty message is rejected", %{conn: conn, auth: auth} do
     c = conn |> api(auth) |> post("/api/v0/conversations", %{}) |> json_response(201)
 

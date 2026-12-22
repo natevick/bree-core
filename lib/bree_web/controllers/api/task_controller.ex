@@ -6,7 +6,7 @@ defmodule BreeWeb.Api.TaskController do
   """
   use BreeWeb, :controller
 
-  alias Bree.Tasks
+  alias Bree.{Agents, Tasks}
   alias BreeWeb.Api.{EventStream, JSON}
 
   import BreeWeb.Api.Auth
@@ -104,6 +104,15 @@ defmodule BreeWeb.Api.TaskController do
 
         {:error, cs} ->
           conn |> put_status(422) |> json(%{errors: JSON.errors(cs)})
+      end
+    end
+  end
+
+  def show_message(conn, %{"id" => id, "message_id" => message_id}) do
+    with {:ok, task} <- fetch(conn, id) do
+      case Agents.get_message(task.agent_id, message_id) do
+        nil -> conn |> put_status(404) |> json(%{error: "not_found"})
+        m -> json(conn, %{message: JSON.render(m)})
       end
     end
   end

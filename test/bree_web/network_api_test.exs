@@ -160,6 +160,30 @@ defmodule BreeWeb.NetworkApiTest do
     assert body["network"]["requests_enabled"] == false
   end
 
+  test "a message to a task says whether it reached the agent", %{conn: conn} = ctx do
+    %{id: id} =
+      Repo.with_org(ctx.org.id, fn ->
+        Repo.insert!(%Bree.Conversations.Message{
+          org_id: ctx.org.id,
+          agent_id: ctx.task.agent_id,
+          principal_id: ctx.task.requested_by_id,
+          source: "human",
+          body: "hello",
+          status: "cancelled"
+        })
+      end)
+
+    path = "/api/v0/tasks/#{ctx.task.id}/messages/"
+
+    assert %{"message" => %{"id" => ^id, "status" => "cancelled"}} =
+             conn |> api(ctx.member) |> get(path <> id) |> json_response(200)
+
+    assert conn
+           |> api(ctx.member)
+           |> get(path <> Ecto.UUID.generate())
+           |> json_response(404)
+  end
+
   test "requests are listed and decided over the API", %{conn: conn} = ctx do
     {:ok, _} =
       Network.put_settings(Bree.Scope.new(ctx.org, owner(ctx)), %{

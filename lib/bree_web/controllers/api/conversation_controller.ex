@@ -73,6 +73,15 @@ defmodule BreeWeb.Api.ConversationController do
     end
   end
 
+  def show_message(conn, %{"id" => id, "message_id" => message_id}) do
+    with {:ok, c} <- fetch(conn, id) do
+      case Agents.get_message(c.front_agent.id, message_id) do
+        nil -> conn |> put_status(404) |> json(%{error: "not_found"})
+        m -> json(conn, %{message: JSON.render(m)})
+      end
+    end
+  end
+
   def events(conn, %{"id" => id}) do
     with {:ok, c} <- fetch(conn, id), do: EventStream.stream(conn, c.front_agent.id)
   end
